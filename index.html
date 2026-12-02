@@ -87,6 +87,14 @@ summary{cursor:pointer}
   .hm{display:inline}
 }
 .hm{display:none}
+.qt-title{text-decoration:underline;margin:30px 0 14px}
+.qt-row{display:flex;justify-content:space-between;margin:0 0 6px;font-size:13px}.qt-r{text-align:right}
+.qt-to{font-size:13px;margin-bottom:12px}
+.qt-p{font-size:13px;margin:12px 0}
+.qt-t{display:flex;gap:8px;font-size:13px;margin:7px 0;line-height:1.45}.qt-t span:first-child{flex:0 0 20px}
+.doc .qt-tab{margin:10px 0}.doc .qt-tab td,.doc .qt-tab th{font-size:12.5px;border:1px solid #000;padding:5px 8px}.doc .qt-tab .ctr{text-align:center}
+.qt-sign{display:flex;justify-content:space-between;align-items:flex-end;margin-top:50px;font-size:13px;page-break-inside:avoid}
+.qt-ap{text-align:right}.qt-ap img{max-width:150px;max-height:80px;display:block;margin:2px 0 2px auto}
 .ovl{position:fixed;inset:0;background:rgba(20,33,61,.45);z-index:50;display:flex;align-items:flex-start;justify-content:center;padding:70px 12px;overflow:auto}
 .ovl .card{width:100%;max-width:760px;box-shadow:0 10px 40px rgba(0,0,0,.3);margin:0}
 nav button.rf{border:1px solid #475a80}
@@ -147,6 +155,7 @@ nav button.rf{border:1px solid #475a80}
     <button data-v="bills" onclick="go('bills')">Bills</button>
     <button data-v="salary" onclick="go('salary')">Salary sheets</button>
     <button data-v="balance" onclick="go('balance')">Balance sheet</button>
+    <button data-v="quotes" onclick="go('quotes')">Quotations</button>
     <button data-v="buyers" onclick="go('buyers')">Buyers</button>
     <button data-v="settings" onclick="go('settings')">Settings</button>
     <button class="rf" id="rfbtn" onclick="refreshAll()" title="Reload all data">↻ Refresh</button>
@@ -166,8 +175,9 @@ const BLANK = {settings:{
   address:'Second Floor, 31-24-15/4, Flat No-201,\nSri BVK Towers, Bharath Nagar,\nI.T.I Road, Kurmannapalem,\nVisakhapatnam\nAndhra Pradesh-530046',
   vendorCode:'P12301015590000', udyam:'UDYAM-AP-10-0010457', pan:'EJBPS4499P', state:'Andhra Pradesh', stateCode:'37',
   cur:'₹', prefix:'ASR/VSP/', fySuffix:true, next:15, gst:18, logo:'', stamp:'',
+  qPrefix:'ASR/QT/', qNext:1, qTerms:'',
   bankHolder:'ASR INFRA', bankName:'AXIS bank', bankAcc:'924020064512098', bankBranch:'Kurmannapalem', bankIfsc:'UTIB0004461'
-}, bills:[], employees:[], sheets:[], buyers:[{
+}, bills:[], employees:[], sheets:[], quotes:[], buyers:[{
   id:'lt-madp7', customer:'LARSEN AND TOUBRO LTD (0780 MADP7)', equipCode:'Pick & Carry Crane-15T-02724GQH', vendorCode:'S0054635',
   jobLoc:'MADP7', address:'GUNTUR', gstin:'37AAACL0140P1ZI', bstate:'Andhra Pradesh', bstateCode:'37', assetCode:'01352BBH',
   terms:'31 Days', assetCodes:'01352BBH, 01352AUH', orderNos:'LE/LE25M241/WOD/26/000013, LE/LE25M241/WOD/26/000019', woNos:'LE/LE25M241/WOD/26/000013, LE/LE25M241/WOD/26/000019', dispDoc:'', delivDate:'', dispThrough:'', dest:'AMRAVATI MADP7-SECTION 02', lr:'',
@@ -195,6 +205,7 @@ function load(){
   if(d.settings?.name === 'My Business' && !d.settings.tagline) s = {...BLANK.settings, next:d.settings.next || 1};  // old default → new letterhead
   d = {...structuredClone(BLANK), ...d, settings:s};
   d.bills.forEach(migrateBill);
+  d.quotes ||= [];
   fixBuyers(d.buyers);
   return d;
 }
@@ -271,6 +282,10 @@ function bizHead(title, info=''){
    · change to saved data or backups: MAJOR (1.1.0 → 2.0.0).
    Add a new entry at the TOP of this list for every release. */
 const VERSIONS = [
+  {v:'1.5.0', date:'2026-12-02', changes:[
+    ['Quotations','New Quotations tab: letter-style quotation on your letterhead — To / Ref / Date, Sub, introduction, optional rate table, numbered terms and conditions, Accepted / Approved by'],
+    ['Quotations','Own numbering (ASR/QT/1/26-27), default terms you can save, fill address from a buyer, Copy / Print / Delete'],
+    ['Settings','New Quotation numbering card']]},
   {v:'1.4.0', date:'2026-11-05', changes:[
     ['Bills','New invoice layout "Hire charges per day" for MSR PROJECTS AND MINERALS (P) LTD. — work site, project, working month, work period, extra-hours note, bank details and signature'],
     ['Bills','New "Find bills" section: filter by vendor and by month (and search) with Search and Clear buttons; existing bills are in a collapsible list'],
@@ -336,11 +351,12 @@ function renderBrand(){
 /* ---------- app state & routing ---------- */
 let view = 'bills';
 let editing = null;          // bill being edited
+let Qe = null;               // quotation being edited
 const S = {bq:'', bvend:'', bmonth:'', bopen:true, copy:'ORIGINAL FOR RECIPIENT', sheet:null, buyer:null, picking:false, bf:'', bt:'', bc:'', bs:''};
-function go(v){ view = v; editing = null; S.buyer = null; S.picking = false; render(); }
+function go(v){ view = v; editing = null; Qe = null; S.buyer = null; S.picking = false; render(); }
 function render(){
   document.querySelectorAll('nav button').forEach(b => b.classList.toggle('on', b.dataset.v === view));
-  $('main').innerHTML = ({bills:viewBills, buyers:viewBuyers, salary:viewSalary, balance:viewBalance, settings:viewSettings})[view]();
+  $('main').innerHTML = ({bills:viewBills, buyers:viewBuyers, salary:viewSalary, balance:viewBalance, quotes:viewQuotes, settings:viewSettings})[view]();
   renderBrand();
   if(view === 'salary' && S.sheet) updSheet();
 }
@@ -734,6 +750,97 @@ function invoiceHtml(b, copy){
     </table>
     <div class="signbox">${s.stamp ? `<img src="${s.stamp}" alt="">` : '<div style="height:70px"></div>'}<div>For ${esc(s.name)}</div><div><b>Authorized Signature</b></div></div>`;
 }
+
+/* ================= QUOTATIONS ================= */
+const Q_TERMS = `Bucket work monthly rent 1,80,000/- (300 Hours), after 300 hours 600/- per hour.
+GST 18% extra.
+Diesel in your scope as per requirement (maximum 10 to 15 ltr per hour).
+One side transportation in your scope.
+This quotation is valid for 15 days. The hire order is valid for a period of 3 months; cancellation needs 10 days of prior notice.
+Payment will be released within 15 days of verification of our bill.
+Operator food and accommodation is in your scope.
+In case of any site or department lying problem, it is in your scope with idle charges; machine and operator related problems are in our scope.`;
+const Q_INTRO = 'As per telephonic discussion, we are pleased to quote for providing TATA HITACHI EX 200 Super Excavator on HIRE Basis as per your requirement at your work site.';
+function qNo(date){ const s = db.settings; return (s.qPrefix || 'ASR/QT/') + (s.qNext || 1) + (s.fySuffix ? '/' + fy(date) : ''); }
+function blankQuote(){
+  const d = today();
+  return {id:null, no:qNo(d), autoNo:qNo(d), date:d, validTill:'', name:'', address:'', gstin:'', sub:'Excavator on HIRE Basis', intro:Q_INTRO, items:[], terms:db.settings.qTerms || Q_TERMS};
+}
+function newQuote(){ Qe = blankQuote(); render(); window.scrollTo(0,0); }
+function editQuote(id){ Qe = structuredClone(db.quotes.find(x => x.id === id)); Qe.autoNo = null; render(); window.scrollTo(0,0); }
+function dupQuote(id){ Qe = structuredClone(db.quotes.find(x => x.id === id)); Qe.id = null; Qe.date = today(); Qe.no = Qe.autoNo = qNo(Qe.date); render(); window.scrollTo(0,0); }
+function cancelQuote(){ Qe = null; render(); }
+function qSet(k,v){
+  Qe[k] = v;
+  if(k === 'date' && v && !Qe.id && Qe.no === Qe.autoNo){ Qe.no = Qe.autoNo = qNo(v); const el = $('#q_no'); if(el) el.value = Qe.no; }
+}
+function qItm(i,k,v){ Qe.items[i][k] = v; }
+function qAddItem(){ Qe.items.push({desc:'', rate:'', per:''}); render(); }
+function qDelItem(i){ Qe.items.splice(i,1); render(); }
+function qFromBuyer(id){ const p = db.buyers.find(x => x.id === id); if(!p) return; Qe.name = p.customer; Qe.address = p.address || ''; Qe.gstin = p.gstin || ''; render(); }
+function qSaveTerms(){ db.settings.qTerms = Qe.terms; save(); pushSettings(); toast('Saved as your default terms and conditions','ok'); }
+function saveQuote(print){
+  if(!String(Qe.name).trim()){ alert('Enter who the quotation is addressed to.'); return; }
+  const q = structuredClone(Qe); delete q.autoNo;
+  q.items = q.items.filter(i => String(i.desc).trim());
+  if(!q.id){ q.id = uid(); db.quotes.push(q); if(Qe.no === Qe.autoNo) db.settings.qNext = (db.settings.qNext || 1) + 1; pushSettings(); }
+  else { const k = db.quotes.findIndex(x => x.id === q.id); db.quotes[k] = q; }
+  save(); Qe = null; render();
+  if(print) printQuote(q.id); else toast('Quotation saved','ok');
+}
+function delQuote(id){ const q = db.quotes.find(x => x.id === id); if(!confirm(`Delete quotation ${q.no}?`)) return; db.quotes = db.quotes.filter(x => x.id !== id); save(); render(); }
+function printQuote(id){ printDoc(quoteHtml(db.quotes.find(x => x.id === id))); }
+function quoteHtml(q){
+  const s = db.settings, terms = String(q.terms || '').split('\n').map(x => x.trim().replace(/^\d+[.)]\s*/, '')).filter(Boolean);
+  return letterhead() + `<div class="dtitle qt-title">QUOTATION</div>
+    <div class="qt-row"><div><b>To,</b></div><div class="qt-r"><b>Ref : ${esc(q.no)}</b><br><b>DATE : ${fmtDate(q.date)}</b>${q.validTill ? '<br>Valid till : ' + fmtDate(q.validTill) : ''}</div></div>
+    <div class="qt-to"><b>${esc(q.name)}</b><br><span class="pl">${esc(q.address)}</span>${q.gstin ? '<br>GSTIN : ' + esc(q.gstin) : ''}</div>
+    ${q.sub ? `<p class="qt-p"><b>Sub - ${esc(q.sub)}</b></p>` : ''}
+    ${q.intro ? `<p class="qt-p pl">${esc(q.intro)}</p>` : ''}
+    ${(q.items || []).length ? `<table class="inv qt-tab"><tr><th style="width:8%">Sl.</th><th>Description</th><th style="width:20%">Rate</th><th style="width:22%">Per / Remarks</th></tr>${q.items.map((it,i) => `<tr><td class="ctr">${i+1}</td><td class="pl">${esc(it.desc)}</td><td class="ctr">${esc(it.rate)}</td><td class="ctr">${esc(it.per)}</td></tr>`).join('')}</table>` : ''}
+    ${terms.length ? `<p class="qt-p"><b><u>Terms and conditions</u></b></p>${terms.map((t,i) => `<div class="qt-t"><span>${i+1}.</span><span>${esc(t)}</span></div>`).join('')}` : ''}
+    <div class="qt-sign"><div><b>Accepted</b><div style="height:60px"></div>Customer signature &amp; seal</div>
+      <div class="qt-ap"><b>For ${esc(s.name)}</b>${s.stamp ? `<img src="${s.stamp}" alt="">` : '<div style="height:60px"></div>'}<b>Approved by</b></div></div>`;
+}
+function viewQuotes(){
+  if(Qe) return quoteEditor();
+  const q = (S.qq || '').toLowerCase();
+  const list = db.quotes.filter(x => !q || (x.no + ' ' + x.name + ' ' + x.sub).toLowerCase().includes(q)).sort((a,b) => b.date.localeCompare(a.date) || b.no.localeCompare(a.no));
+  return `<div class="card"><div class="row between"><h2 style="margin:0">Quotations</h2>
+      <div class="row" style="flex:0 1 480px;justify-content:flex-end"><input style="flex:1 1 200px" placeholder="Search quotation no or name" value="${esc(S.qq || '')}" oninput="S.qq=this.value;$('#qlist').innerHTML=quoteTable()">
+      <button class="b p" style="white-space:nowrap" onclick="newQuote()">+ New quotation</button></div></div></div>
+    <div class="card tw" id="qlist">${quoteTable()}</div>`;
+}
+function quoteTable(){
+  const q = (S.qq || '').toLowerCase();
+  const list = db.quotes.filter(x => !q || (x.no + ' ' + x.name + ' ' + x.sub).toLowerCase().includes(q)).sort((a,b) => b.date.localeCompare(a.date) || b.no.localeCompare(a.no));
+  if(!list.length) return `<p class="muted">${db.quotes.length ? 'No quotations match your search.' : 'No quotations yet. Click “+ New quotation” to create one.'}</p>`;
+  return `<table class="stk"><tr><th>Quotation no</th><th>Date</th><th>To</th><th>Subject</th><th></th></tr>` + list.map(x => `<tr>
+    <td data-l="Quotation no">${esc(x.no)}</td><td data-l="Date">${fmtDate(x.date)}</td><td data-l="To">${esc(x.name)}</td><td data-l="Subject">${esc(x.sub)}</td>
+    <td><button class="b s" onclick="editQuote('${x.id}')">Edit</button> <button class="b s" onclick="printQuote('${x.id}')">Print</button>
+      <button class="b s" onclick="dupQuote('${x.id}')" title="New quotation with the same details">Copy</button> <button class="b s d" onclick="delQuote('${x.id}')">Delete</button></td></tr>`).join('') + '</table>';
+}
+function quoteEditor(){
+  const q = Qe, fl = (l,k,t='text',id='') => `<label>${l}<input ${id?`id="${id}" `:''}type="${t}" value="${esc(q[k])}" oninput="qSet('${k}',this.value)"></label>`;
+  return `<div class="card"><div class="row between"><h2 style="margin:0">${q.id ? 'Edit' : 'New'} quotation</h2></div>
+    <div class="grid" style="margin-top:12px">${fl('Quotation no.','no','text','q_no')}${fl('Date','date','date')}${fl('Valid till (optional)','validTill','date')}
+      <label>Fill “To” from a buyer<select onchange="qFromBuyer(this.value)"><option value="">— choose —</option>${db.buyers.map(p => `<option value="${p.id}">${esc(p.customer)}</option>`).join('')}</select></label></div>
+    <div class="grid" style="margin-top:10px">${fl('To (name)','name')}${fl('GSTIN (optional)','gstin')}
+      <label style="grid-column:1/-1">Address<textarea oninput="qSet('address',this.value)">${esc(q.address)}</textarea></label>
+      ${fl('Subject (printed after “Sub -”)','sub')}</div>
+    <label style="margin-top:10px">Introduction paragraph<textarea style="min-height:90px" oninput="qSet('intro',this.value)">${esc(q.intro)}</textarea></label></div>
+  <div class="card tw"><h2>Rates (optional)</h2><p class="muted small" style="margin-top:0">Add rows if you want a rate table in the quotation; leave empty to keep the rates in the terms only.</p>
+    ${q.items.length ? `<table class="stk"><tr><th>Sl.</th><th>Description</th><th>Rate</th><th>Per / Remarks</th><th></th></tr>${q.items.map((it,i) => `<tr><td data-l="Item">${i+1}</td>
+      <td data-l="Description"><textarea oninput="qItm(${i},'desc',this.value)">${esc(it.desc)}</textarea></td>
+      <td data-l="Rate"><input value="${esc(it.rate)}" placeholder="1,80,000/-" oninput="qItm(${i},'rate',this.value)"></td>
+      <td data-l="Per / Remarks"><input value="${esc(it.per)}" placeholder="per month (300 hrs)" oninput="qItm(${i},'per',this.value)"></td>
+      <td><button class="b s d" onclick="qDelItem(${i})" title="Remove">✕<span class="hm"> Remove</span></button></td></tr>`).join('')}</table>` : ''}
+    <button class="b" style="margin-top:10px" onclick="qAddItem()">+ Add rate row</button></div>
+  <div class="card"><h2>Terms and conditions</h2><p class="muted small" style="margin-top:0">One term per line — they are numbered automatically when printed.</p>
+    <textarea style="min-height:220px" oninput="qSet('terms',this.value)">${esc(q.terms)}</textarea>
+    <div class="row" style="margin-top:10px"><button class="b s" onclick="qSaveTerms()">Save as default terms</button></div></div>
+  <div class="row"><button class="b p" onclick="saveQuote(false)">Save quotation</button><button class="b" onclick="saveQuote(true)">Save &amp; print</button><button class="b" onclick="cancelQuote()">Cancel</button></div>`;
+}
 function printBill(id){ printDoc(invoiceHtml(db.bills.find(x => x.id === id), S.copy)); }
 
 /* ================= SALARY ================= */
@@ -953,6 +1060,9 @@ function viewSettings(){
   <div class="card"><h2>Invoice numbering & tax</h2>
     <div class="grid">${f('Invoice prefix','prefix')}${f('Next invoice number','next','number')}${f('Default GST rate %','gst','number')}${f('Currency symbol (screens & reports)','cur')}</div>
     <label class="chk" style="margin-top:10px"><input type="checkbox" ${s.fySuffix?'checked':''} onchange="setS('fySuffix',this.checked);render()"> Add financial year at the end (e.g. ${esc(nextNo(today()))})</label></div>
+  <div class="card"><h2>Quotation numbering</h2>
+    <div class="grid">${f('Quotation prefix','qPrefix')}${f('Next quotation number','qNext','number')}</div>
+    <p class="muted small" style="margin-bottom:0">The default terms and conditions are saved from the Quotations tab ("Save as default terms").</p></div>
   ${cloudCard()}
   <div class="card"><h2>Backup</h2>
     <p class="muted small">${cloudOn() ? 'Your data is also kept in your Google Sheet. A backup file is an extra copy.' : 'Data is saved in this browser only. Download a backup regularly, and use it to move your data to another device or browser.'}</p>
@@ -963,7 +1073,7 @@ function viewSettings(){
   ${versionCard()}`;
 }
 function setS(k,v){
-  db.settings[k] = k==='next' ? Math.max(1, parseInt(v)||1) : k==='gst' ? num(v) : v;
+  db.settings[k] = (k==='next' || k==='qNext') ? Math.max(1, parseInt(v)||1) : k==='gst' ? num(v) : v;
   save(); renderBrand(); pushSettings();
 }
 function setImg(k, file){
@@ -983,7 +1093,7 @@ function restore(file){
   const rd = new FileReader();
   rd.onload = () => { try{ const d = JSON.parse(rd.result); if(!d.bills || !d.settings) throw new Error('Not a valid backup file');
       if(!confirm('Replace all current data with this backup?')) return;
-      db = {...structuredClone(BLANK), ...d, settings:{...BLANK.settings, ...d.settings}}; db.bills.forEach(migrateBill); fixBuyers(db.buyers);
+      db = {...structuredClone(BLANK), ...d, settings:{...BLANK.settings, ...d.settings}}; db.bills.forEach(migrateBill); db.quotes ||= []; fixBuyers(db.buyers);
       save(); S.sheet = null; render(); alert('Backup restored');
       if(cloudOn() && confirm('Replace the data in your Google Sheet with this backup too?')) cloud('wipeAll').then(() => uploadAll()).catch(e => toast(e.message, 'err')); }
     catch(e){ alert('Could not restore: '+e.message); } };
