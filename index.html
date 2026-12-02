@@ -1121,7 +1121,7 @@ function wipe(){
 
 /* ================= GOOGLE SHEETS & DRIVE ================= */
 const CLOUD_KEY = 'billpay_cloud';                       // web-app URL + secret key, kept only in this browser
-const CLOUD_URL = 'https://script.google.com/macros/s/AKfycbwH7m2aK79GuoOswYB20xq7P93yaE8VFyxCttgaiRbythBJP_voEt7WllJal6SRQZnpxQ/exec';   // your Google script link (the secret key is NOT stored in this file)
+const CLOUD_URL = 'https://script.google.com/macros/s/AKfycbxLY2nx9Jl9kFadih3GNfFowAtqlr6sxZVEQBFlt9idTJ6ujDny6RXxRG4N9ak6Cn6VsQ/exec';   // your Google script link (the secret key is NOT stored in this file)
 let cloudCfg = (() => { let c = {}; try{ c = JSON.parse(localStorage.getItem(CLOUD_KEY)) || {}; }catch(e){} return {...c, url:c.url || CLOUD_URL}; })();
 const cloudOn = () => !!(cloudCfg.url && cloudCfg.key);
 async function cloud(action, data={}){
