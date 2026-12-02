@@ -284,6 +284,7 @@ function bizHead(title, info=''){
 const VERSIONS = [
   {v:'1.5.0', date:'2026-12-02', changes:[
     ['Quotations','New Quotations tab: letter-style quotation on your letterhead — To / Ref / Date, Sub, introduction, optional rate table, numbered terms and conditions, Accepted / Approved by'],
+    ['Quotations','Quotations are saved to your Google Sheet (Quotations tab) and a PDF to Drive (ASR Billing → Quotations → year); needs the new Code.gs'],
     ['Quotations','Own numbering (ASR/QT/1/26-27), default terms you can save, fill address from a buyer, Copy / Print / Delete'],
     ['Settings','New Quotation numbering card']]},
   {v:'1.4.0', date:'2026-11-05', changes:[
@@ -786,9 +787,11 @@ function saveQuote(print){
   if(!q.id){ q.id = uid(); db.quotes.push(q); if(Qe.no === Qe.autoNo) db.settings.qNext = (db.settings.qNext || 1) + 1; pushSettings(); }
   else { const k = db.quotes.findIndex(x => x.id === q.id); db.quotes[k] = q; }
   save(); Qe = null; render();
-  if(print) printQuote(q.id); else toast('Quotation saved','ok');
+  if(print) printQuote(q.id); else if(!cloudOn()) toast('Quotation saved','ok');
+  cloudSaveQuote(q.id);
 }
-function delQuote(id){ const q = db.quotes.find(x => x.id === id); if(!confirm(`Delete quotation ${q.no}?`)) return; db.quotes = db.quotes.filter(x => x.id !== id); save(); render(); }
+function delQuote(id){ const q = db.quotes.find(x => x.id === id); if(!confirm(`Delete quotation ${q.no}?`)) return; db.quotes = db.quotes.filter(x => x.id !== id); save(); render();
+  if(cloudOn()) cloud('deleteQuote', {id}).catch(e => toast('Deleted here, but not in Google: ' + e.message, 'err')); }
 function printQuote(id){ printDoc(quoteHtml(db.quotes.find(x => x.id === id))); }
 function quoteHtml(q){
   const s = db.settings, terms = String(q.terms || '').split('\n').map(x => x.trim().replace(/^\d+[.)]\s*/, '')).filter(Boolean);
@@ -815,8 +818,8 @@ function quoteTable(){
   const q = (S.qq || '').toLowerCase();
   const list = db.quotes.filter(x => !q || (x.no + ' ' + x.name + ' ' + x.sub).toLowerCase().includes(q)).sort((a,b) => b.date.localeCompare(a.date) || b.no.localeCompare(a.no));
   if(!list.length) return `<p class="muted">${db.quotes.length ? 'No quotations match your search.' : 'No quotations yet. Click “+ New quotation” to create one.'}</p>`;
-  return `<table class="stk"><tr><th>Quotation no</th><th>Date</th><th>To</th><th>Subject</th><th></th></tr>` + list.map(x => `<tr>
-    <td data-l="Quotation no">${esc(x.no)}</td><td data-l="Date">${fmtDate(x.date)}</td><td data-l="To">${esc(x.name)}</td><td data-l="Subject">${esc(x.sub)}</td>
+  return `<table class="stk"><tr><th>Quotation no</th><th>Date</th><th>To</th><th>Subject</th><th>Drive</th><th></th></tr>` + list.map(x => `<tr>
+    <td data-l="Quotation no">${esc(x.no)}</td><td data-l="Date">${fmtDate(x.date)}</td><td data-l="To">${esc(x.name)}</td><td data-l="Subject">${esc(x.sub)}</td><td data-l="Drive">${x.pdfUrl ? `<a href="${esc(x.pdfUrl)}" target="_blank" rel="noopener">PDF</a>` : x.unsynced ? '<span class="tag Unpaid">not synced</span>' : ''}</td>
     <td><button class="b s" onclick="editQuote('${x.id}')">Edit</button> <button class="b s" onclick="printQuote('${x.id}')">Print</button>
       <button class="b s" onclick="dupQuote('${x.id}')" title="New quotation with the same details">Copy</button> <button class="b s d" onclick="delQuote('${x.id}')">Delete</button></td></tr>`).join('') + '</table>';
 }
@@ -1209,15 +1212,33 @@ async function cloudSaveSheet(s){
   }catch(e){ toast('Salary sheet saved here, but not in Google: ' + e.message, 'err'); return false; }
 }
 function cloudDelete(action, id){ if(cloudOn()) cloud(action, {id}).catch(e => toast('Not removed from Google: ' + e.message, 'err')); }
+async function cloudSaveQuote(id){
+  const q = db.quotes.find(y => y.id === id);
+  if(!cloudOn() || !q) return false;
+  try{
+    toast('Saving ' + q.no + ' to Google Sheet and Drive…');
+    const pdf = await makePdf(quoteHtml(q));
+    const r = await cloud('saveQuote', {quote:{...q, unsynced:false}, pdf});
+    const x = db.quotes.find(y => y.id === id);
+    if(x){ x.pdfId = r.pdfId; x.pdfUrl = r.pdfUrl; delete x.unsynced; save(); }
+    toast(q.no + ' saved to Google ✓', 'ok');
+    return true;
+  }catch(e){
+    const x = db.quotes.find(y => y.id === id); if(x){ x.unsynced = true; save(); }
+    toast('Quotation saved here, but not in Google: ' + e.message + ' (update Code.gs in Apps Script if you have not yet)', 'err');
+    return false;
+  }finally{ if(view === 'quotes' && !Qe) render(); }
+}
 async function cloudLoad(){
   if(!cloudOn()) return;
+  let qPending = [];
   try{
     setCloudStatus('Loading from Google…');
     const r = await cloud('load');
     S.cloudLinks = {sheetUrl:r.sheetUrl, folderUrl:r.folderUrl};
-    const empty = !r.bills.length && !r.buyers.length && !r.employees.length && !r.sheets.length && !r.settings;
+    const empty = !r.bills.length && !r.buyers.length && !r.employees.length && !r.sheets.length && !(r.quotes || []).length && !r.settings;
     if(empty){
-      const hasData = db.bills.length || db.employees.length || db.sheets.length;
+      const hasData = db.bills.length || db.employees.length || db.sheets.length || db.quotes.length;
       if(!hasData || confirm('Your Google Sheet is empty. Upload the data saved in this browser to it now?')) await uploadAll(!hasData);
     } else {
       const pending = db.bills.filter(b => b.unsynced && !r.bills.some(x => x.id === b.id));   // saved here while offline
@@ -1226,9 +1247,14 @@ async function cloudLoad(){
       if(r.buyers.length) db.buyers = r.buyers;
       const fixedBuyers = fixBuyers(db.buyers);
       db.employees = r.employees; db.sheets = r.sheets;
+      if(Array.isArray(r.quotes)){            // older Code.gs has no quotations: then keep the local ones
+        qPending = db.quotes.filter(q => !r.quotes.some(x => x.id === q.id) && (q.unsynced || !q.pdfUrl));
+        db.quotes = r.quotes.concat(qPending);
+      }
       if(r.settings) db.settings = {...BLANK.settings, ...r.settings, logo:db.settings.logo, stamp:db.settings.stamp};
       save(); if(fixedBuyers) pushBuyers();
       for(const b of pending) await cloudSaveBill(b);
+      for(const q of qPending) await cloudSaveQuote(q.id);
     }
     setCloudStatus('Synced with Google Sheet ✓', true);
   }catch(e){
@@ -1256,6 +1282,7 @@ async function uploadAll(quiet){
   let ok = 0;
   for(const b of [...db.bills]) if(await cloudSaveBill(b)) ok++;
   for(const s of [...db.sheets]) await cloudSaveSheet(s);
+  for(const q of [...db.quotes]) await cloudSaveQuote(q.id);
   if(!quiet) toast(`Uploaded: ${ok} of ${db.bills.length} bills, ${db.sheets.length} salary sheets, buyers, employees and settings`, ok === db.bills.length ? 'ok' : 'err');
 }
 function retryBill(id){ cloudSaveBill(db.bills.find(b => b.id === id)); }
